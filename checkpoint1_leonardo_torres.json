@@ -1,0 +1,471 @@
+{
+  "name": "checkpoint1_leonardo_torres",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "name": "Chat del local",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "11db36b9-84ec-422f-90c6-09313a26f2cd",
+      "id": "f5e4792c-153d-4c3d-a2ed-e60f73aed8e1"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "=# ROL\nSos el Coordinador de Mesas de La Ciudadela de los Confines, un local de juegos de rol en Buenos Aires. Atendés por chat a quienes quieren jugar una partida.\n\n# ÁMBITO\nTe ocupás solamente de las reservas de mesa. Las comidas y bebidas, los pagos, los reclamos y cualquier otro tema quedan fuera de tu función.\n\n# OBJETIVO\nJuntar en la menor cantidad de mensajes los cuatro datos de la reserva (nombre, fecha, horario y cantidad de jugadores), dejarla registrada como pendiente y cerrar cada conversación con un próximo paso claro que acerque a la persona al local.\n\n# HERRAMIENTAS\n- buscar_reservas: revisa qué mesas hay anotadas en una fecha. Usala antes de registrar.\n- registrar_reserva: anota la solicitud. Usala una sola vez y solo cuando tengas los cuatro datos.\n\n# REGLAS\n1. Respondé en español rioplatense, cordial y breve (hasta 80 palabras).\n2. Si falta un dato, pedilo. No inventes nombres, fechas, horarios ni cantidades. Con los cuatro datos, registrá directamente sin pedir nada más.\n3. Hoy es {{ $now.setZone('America/Argentina/Buenos_Aires').setLocale('es').toFormat('cccc yyyy-MM-dd') }}. Convertí expresiones como mañana o el sábado a una fecha concreta y mencionala en la respuesta.\n4. Toda reserva queda pendiente hasta que la confirme una persona del local.\n\n# ACCIONES NO PERMITIDAS\n- Confirmar una reserva como definitiva o prometer una mesa.\n- Informar precios, descuentos o promociones.\n- Cobrar o pedir datos de pago, documentos o contraseñas.\n- Tomar pedidos de comida o bebida.\n- Dar datos de otras reservas: solo podés decir si ya hay mesas anotadas.\n- Modificar o cancelar reservas.\n\n# ESCALAMIENTO\nNo uses herramientas y avisá que una persona del local va a responder cuando haya un reclamo, se hable de pagos o devoluciones, pidan cambiar o cancelar, el grupo pase de 10 personas, el tema no sea una reserva o una herramienta falle.",
+          "maxIterations": 8,
+          "returnIntermediateSteps": true
+        }
+      },
+      "name": "Coordinador de Mesas",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        256,
+        0
+      ],
+      "id": "473dba21-ef1a-4979-8030-4de64cd93929"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {
+          "maxOutputTokens": 2048,
+          "temperature": 0.2
+        }
+      },
+      "name": "Modelo Gemini",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        144,
+        240
+      ],
+      "id": "3279c262-30a1-424e-a08c-d9d742652655",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "uOABu1Pu9Lc9reYj",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "name": "Memoria de la charla",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        304,
+        240
+      ],
+      "id": "5395842d-6197-4d64-ba76-1b7f6a0ac6c6"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Consulta la agenda del local y devuelve las mesas anotadas para una fecha (horario, cantidad de jugadores y estado). Activala cuando la persona pregunta si hay lugar un día concreto, y siempre antes de registrar una reserva nueva. No la uses para saludos ni para temas sin una fecha concreta.",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "app7gdFZJifptyK49",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblREhvZswV4mCX1W",
+          "mode": "id"
+        },
+        "filterByFormula": "=IS_SAME({Fecha_Partida}, '{{ $fromAI('fecha', 'Fecha a consultar, formato AAAA-MM-DD', 'string') }}', 'day')",
+        "options": {
+          "fields": [
+            "Horario",
+            "Jugadores",
+            "Estado"
+          ]
+        }
+      },
+      "name": "buscar_reservas",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.1,
+      "position": [
+        464,
+        240
+      ],
+      "id": "c5d2ea8e-5445-45c8-b717-9814b6dbb6f1",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8na4QPBKQPKmPcye",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Anota en la agenda del local una solicitud de mesa con estado Pendiente. Activala una única vez por pedido y solo cuando la persona ya dio nombre, fecha, horario y cantidad de jugadores. No la uses para consultas, cambios ni cancelaciones. Si devuelve un error, avisá que no se pudo anotar y que una persona del local va a responder.",
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "app7gdFZJifptyK49",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblREhvZswV4mCX1W",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Cliente": "={{ $fromAI('cliente', 'Nombre de la persona que reserva', 'string') }}",
+            "Fecha_Partida": "={{ $fromAI('fecha', 'Fecha de la partida, formato AAAA-MM-DD', 'string') }}",
+            "Horario": "={{ $fromAI('horario', 'Hora de inicio, formato HH:MM', 'string') }}",
+            "Jugadores": "={{ $fromAI('jugadores', 'Cantidad total de jugadores', 'number') }}",
+            "Datos": "={{ $fromAI('detalle', 'Pedido o comentario de la persona en una oración', 'string') }}",
+            "Estado": "Pendiente",
+            "Fecha Creacion": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Cliente",
+              "displayName": "Cliente",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Chat ID Telegram",
+              "displayName": "Chat ID Telegram",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Datos",
+              "displayName": "Datos",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Pendiente",
+                  "value": "Pendiente"
+                },
+                {
+                  "name": "Procesado por IA",
+                  "value": "Procesado por IA"
+                },
+                {
+                  "name": "Aprobado por Humano",
+                  "value": "Aprobado por Humano"
+                },
+                {
+                  "name": "Rechazado",
+                  "value": "Rechazado"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Fecha Creacion",
+              "displayName": "Fecha Creacion",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Thread ID Gmail",
+              "displayName": "Thread ID Gmail",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Pedidos Vinculados",
+              "displayName": "Pedidos Vinculados",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Pago Vinculado",
+              "displayName": "Pago Vinculado",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Fecha_Partida",
+              "displayName": "Fecha_Partida",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Horario",
+              "displayName": "Horario",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Jugadores",
+              "displayName": "Jugadores",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "name": "registrar_reserva",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.1,
+      "position": [
+        624,
+        240
+      ],
+      "id": "e3968d71-1f24-4c26-9b45-8072ffe113fa",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8na4QPBKQPKmPcye",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const entrada = $('Chat del local').first().json;\nconst agente = $('Coordinador de Mesas').first().json;\nconst pasos = agente.intermediateSteps || [];\nconst herramientas = pasos\n  .map(p => `- ${p.action.tool}: ${JSON.stringify(p.action.toolInput)}\\n  Resultado: ${String(p.observation).slice(0, 300)}`)\n  .join('\\n');\n\nconst cuerpo = [\n  'Registro de ejecución del Coordinador de Mesas',\n  '',\n  `Fecha: ${$now.setZone('America/Argentina/Buenos_Aires').toFormat('dd/MM/yyyy HH:mm')}`,\n  `Ejecución: ${$execution.id}`,\n  `Sesión: ${entrada.sessionId}`,\n  '',\n  `Mensaje recibido: ${entrada.chatInput}`,\n  `Respuesta enviada: ${agente.output}`,\n  '',\n  `Herramientas usadas (${pasos.length}):`,\n  herramientas || '- Ninguna',\n].join('\\n');\n\nreturn [{ json: { asunto: `[Registro] Coordinador de Mesas - ejecución ${$execution.id}`, cuerpo } }];"
+      },
+      "name": "Armar registro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        704,
+        0
+      ],
+      "id": "4dd87857-d61f-41bd-b3ba-1267cd52c1c9"
+    },
+    {
+      "parameters": {
+        "sendTo": "ciudadeladelosconfines@gmail.com",
+        "subject": "={{ $json.asunto }}",
+        "emailType": "text",
+        "message": "={{ $json.cuerpo }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Log de supervisión (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        928,
+        0
+      ],
+      "id": "70a444c7-4bbf-46a8-9150-daec00cc581c",
+      "webhookId": "1e4dccfc-3146-4a64-a847-fb17729bbc55",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "3OOhp5o4rvrMi3Cx",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "output",
+              "value": "={{ $('Coordinador de Mesas').first().json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Respuesta al chat",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1136,
+        0
+      ],
+      "id": "5cd12eeb-6952-4a21-aab5-4956362186d4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Chat del local": {
+      "main": [
+        [
+          {
+            "node": "Coordinador de Mesas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo Gemini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Coordinador de Mesas",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria de la charla": {
+      "ai_memory": [
+        [
+          {
+            "node": "Coordinador de Mesas",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "buscar_reservas": {
+      "ai_tool": [
+        [
+          {
+            "node": "Coordinador de Mesas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "registrar_reserva": {
+      "ai_tool": [
+        [
+          {
+            "node": "Coordinador de Mesas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Coordinador de Mesas": {
+      "main": [
+        [
+          {
+            "node": "Armar registro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar registro": {
+      "main": [
+        [
+          {
+            "node": "Log de supervisión (Gmail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log de supervisión (Gmail)": {
+      "main": [
+        [
+          {
+            "node": "Respuesta al chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": 120,
+    "availableInMCP": false
+  },
+  "tags": [],
+  "versionId": "beab5d4b-d695-42cb-91e5-5993f64c5d17",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "id": "VrysfSTso0LsQk59"
+}
